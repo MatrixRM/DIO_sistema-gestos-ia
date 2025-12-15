@@ -1,39 +1,66 @@
+# Ambiente Virtual
+env310/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Variáveis de Ambiente
+.env
+.env.local
+.env.*.local
+*.key
+secrets.py
+
 # Arquivos Python
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 .Python
+*.pyc
 
-# Ambientes virtuais
-env/
-env310/
-venv/
-env310/
-ENV/
+# Arquivos Temporários
+temp_*.png
+*.tmp
+*.temp
 
-# Chaves e credenciais
-.env
-*.key
-secrets.py
+# Outputs Gerados (Desenhos e IA)
+desenho_*.png
+ia_gerada_*.png
+comparacao_*.png
+prompt_ia_*.txt
 
 # IDEs
 .vscode/
 .idea/
 *.swp
 *.swo
+*~
 
-# Desenhos temporários
-temp_drawing.png
-desenho_*.png
-
-# Arquivos do Windows
-Thumbs.db
-desktop.ini
-
-# Arquivos do sistema
+# Sistema Operacional
 .DS_Store
+Thumbs.db
+Desktop.ini
+*.lnk
 
+# Jupyter Notebook
+.ipynb_checkpoints
 
-# Limpeza
-cleanup.py
+# Distribuição / Empacotamento
+build/
+dist/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Logs
+*.log
+pip-log.txt
+
+# Testes
+.pytest_cache/
+.coverage
+htmlcov/
+
+GITHUB_GUIDE.md
