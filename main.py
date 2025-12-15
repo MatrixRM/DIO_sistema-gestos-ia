@@ -9,275 +9,85 @@ import requests
 import io
 from PIL import Image
 
-# Carregar variáveis do arquivo .env
 load_dotenv()
 
-# Configurar OpenAI API (DALL-E 3 + GPT-4 Vision)
-# Obtenha sua chave em: https://platform.openai.com/api-keys
-# Configure no arquivo .env: OPENAI_API_KEY=sua_chave
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 ai_available = bool(OPENAI_API_KEY and OPENAI_API_KEY != "sua_chave_aqui")
-image_gen_available = ai_available
 
 if ai_available:
-    print("✓ OpenAI configurada! DALL-E 3 + GPT-4 Vision disponíveis")
+    print("✓ OpenAI configurada!")
 else:
-    print("⚠ OpenAI não configurada. Funcionalidades de IA desabilitadas.")
-    print("  Configure OPENAI_API_KEY no .env para habilitar")
+    print("⚠ OpenAI não configurada. Configure OPENAI_API_KEY no .env")
 
-# Inicializar MediaPipe Hands com configurações otimizadas
 mp_hands = mp.solutions.hands
 mp_drawing = mp.solutions.drawing_utils
 hands = mp_hands.Hands(
     static_image_mode=False,
     max_num_hands=1,
-    min_detection_confidence=0.8,  # Aumentado para maior precisão
-    min_tracking_confidence=0.8,   # Aumentado para rastreamento mais suave
-    model_complexity=1              # Modelo mais preciso
+    min_detection_confidence=0.8,
+    min_tracking_confidence=0.8,
+    model_complexity=1
 )
 
-# Inicializar webcam
 cap = cv2.VideoCapture(0)
-cap.set(3, 1280)  # Largura
-cap.set(4, 720)   # Altura
+cap.set(3, 1280)
+cap.set(4, 720)
 
-# Canvas para desenho
 canvas = None
 prev_x, prev_y = None, None
 drawing_active = False
+position_buffer = deque(maxlen=5)
 
-# Suavização de movimento (filtro de média móvel)
-position_buffer = deque(maxlen=5)  # Buffer para suavizar posição
-
-# Configurações de cor
 colors = {
-    '1': (255, 0, 0),      # Azul
-    '2': (0, 255, 0),      # Verde
-    '3': (0, 0, 255),      # Vermelho
-    '4': (0, 255, 255),    # Amarelo
-    '5': (255, 255, 255),  # Branco
-    '6': (255, 0, 255),    # Rosa
+    '1': (255, 0, 0),
+    '2': (0, 255, 0),
+    '3': (0, 0, 255),
+    '4': (0, 255, 255),
+    '5': (255, 255, 255),
+    '6': (255, 0, 255),
 }
 current_color = colors['2']
 color_name = "Verde"
 brush_thickness = 8
-
-# Estado do LLM
 llm_processing = False
 
 print("=" * 80)
-print("SISTEMA DE DESENHO INTELIGENTE COM IA (MediaPipe + OpenAI)")
+print("DESENHO INTELIGENTE COM IA (MediaPipe + OpenAI)")
 print("=" * 80)
-print("Controles de Desenho:")
-print("  - Apenas INDICADOR levantado: DESENHA")
-print("  - Indicador + Médio levantados: MOVE sem desenhar")
-print("")
-print("Teclas:")
-print("  C: Limpar canvas")
-print("  S: Salvar desenho")
-print("  R: GERAR IMAGEM COM IA - DALL-E 3 recria seu desenho!")
-print("  1-6: Trocar cor (Azul, Verde, Vermelho, Amarelo, Branco, Rosa)")
-print("  +/-: Ajustar espessura")
-print("  ESC: Sair")
+print("Gestos: 1 Dedo=Desenha | 2 Dedos=Navega")
+print("Teclas: C=Limpar | S=Salvar | R=Gerar IA | 1-6=Cores | +/-=Espessura | ESC=Sair")
 print("=" * 80)
-if image_gen_available:
-    print("✅ Geração de imagens ATIVA (OpenAI DALL-E 3)")
-else:
-    print("⚠ Geração de imagens DESABILITADA - Configure OPENAI_API_KEY no .env")
+print("✅ DALL-E 3 ativo" if ai_available else "⚠ Configure OPENAI_API_KEY no .env")
 print("=" * 80)
 
-# Funções auxiliares para IA
 def save_canvas(canvas, filename="drawing.png"):
-    """Salva o canvas atual"""
     cv2.imwrite(filename, canvas)
     print(f"✓ Desenho salvo: {filename}")
     return filename
 
-def interpret_drawing(canvas):
-    """Interpreta o desenho usando GPT-4 Vision"""
-    if not ai_available:
-        print("⚠ OpenAI não disponível. Configure OPENAI_API_KEY no arquivo .env")
-        return None
-    
-    temp_file = None
-    try:
-        print("\n🤖 Analisando desenho com IA...")
-        
-        # Verificar se há conteúdo no canvas
-        if np.sum(canvas) == 0:
-            print("⚠ Canvas vazio! Desenhe algo primeiro.")
-            return None
-        
-        # Criar nome único para arquivo temporário
-        import time
-        temp_file = f"temp_drawing_{int(time.time())}.png"
-        cv2.imwrite(temp_file, canvas)
-        
-        # Pequeno delay para garantir que o arquivo foi escrito
-        time.sleep(0.1)
-        
-        # Carregar e enviar imagem
-        from PIL import Image
-        img = Image.open(temp_file)
-        
-        # Prompt para interpretação
-        prompt = """Analise este desenho feito à mão e em português:
-1. Identifique o que foi desenhado
-2. Descreva os elementos principais
-3. Avalie a qualidade (formas, proporções)
-4. Sugira melhorias específicas
-5. Dê uma nota de 0-10
 
-Seja detalhado e construtivo."""
-        
-        print("⚠ Função interpret_drawing desabilitada (Gemini removido)")
-        print("💡 Use a tecla [R] para gerar imagens com DALL-E 3")
-        
-        # Fechar a imagem antes de deletar
-        img.close()
-        
-        # Limpar arquivo temporário com retry
-        time.sleep(0.2)
-        try:
-            if os.path.exists(temp_file):
-                os.remove(temp_file)
-        except:
-            pass  # Ignorar se não conseguir deletar
-        
-        return None
-        
-    except Exception as e:
-        print(f"❌ Erro ao interpretar: {e}")
-        print("💡 Dica: Verifique se sua chave API está correta no arquivo .env")
-        
-        # Tentar limpar arquivo temporário
-        try:
-            if temp_file and os.path.exists(temp_file):
-                import time
-                time.sleep(0.2)
-                os.remove(temp_file)
-        except:
-            pass
-        
-        return None
-
-def improve_drawing(canvas):
-    """Sugere melhorias e gera versão aprimorada"""
-    if not ai_available:
-        print("⚠ OpenAI não disponível. Configure OPENAI_API_KEY no arquivo .env")
-        return None
-    
-    temp_file = None
-    try:
-        print("\n🎨 Gerando sugestões de melhoria...")
-        
-        # Verificar se há conteúdo no canvas
-        if np.sum(canvas) == 0:
-            print("⚠ Canvas vazio! Desenhe algo primeiro.")
-            return None
-        
-        # Criar nome único para arquivo temporário
-        import time
-        temp_file = f"temp_improve_{int(time.time())}.png"
-        cv2.imwrite(temp_file, canvas)
-        
-        # Pequeno delay para garantir que o arquivo foi escrito
-        time.sleep(0.1)
-        
-        # Carregar e enviar imagem
-        from PIL import Image
-        img = Image.open(temp_file)
-        
-        # Prompt para melhoria
-        prompt = """Analise este desenho e forneça em português:
-
-1. O que precisa ser melhorado (proporções, simetria, detalhes)
-2. Técnicas de desenho recomendadas
-3. Passos específicos para refazer melhor
-4. Dicas de anatomia ou perspectiva (se aplicável)
-5. Referências que podem ajudar
-
-Seja específico e didático."""
-        
-        print("⚠ Função improve_drawing desabilitada (Gemini removido)")
-        print("💡 Use a tecla [R] para gerar imagens com DALL-E 3")
-        
-        # Fechar a imagem antes de deletar
-        img.close()
-        
-        # Limpar arquivo temporário com retry
-        time.sleep(0.2)
-        try:
-            if os.path.exists(temp_file):
-                os.remove(temp_file)
-        except:
-            pass  # Ignorar se não conseguir deletar
-        
-        return None
-        
-    except Exception as e:
-        print(f"❌ Erro ao gerar melhorias: {e}")
-        print("💡 Dica: Verifique se sua chave API está correta no arquivo .env")
-        
-        # Tentar limpar arquivo temporário
-        try:
-            if temp_file and os.path.exists(temp_file):
-                import time
-                time.sleep(0.2)
-                os.remove(temp_file)
-        except:
-            pass
-        
-        return None
 
 def recreate_drawing(canvas):
-    """Usa IA para gerar um prompt de imagem profissional baseado no desenho"""
     if not ai_available:
-        print("⚠ OpenAI não disponível. Configure OPENAI_API_KEY no arquivo .env")
+        print("⚠ Configure OPENAI_API_KEY no .env")
         return None
     
-    temp_file = None
+    if np.sum(canvas) == 0:
+        print("⚠ Canvas vazio! Desenhe algo primeiro.")
+        return None
+    
+    import time
+    temp_file = f"temp_recreate_{int(time.time())}.png"
+    
     try:
-        print("\n🎨 Gerando prompt de IA para recrear desenho...")
-        
-        # Verificar se há conteúdo no canvas
-        if np.sum(canvas) == 0:
-            print("⚠ Canvas vazio! Desenhe algo primeiro.")
-            return None
-        
-        # Criar nome único para arquivo temporário
-        import time
-        temp_file = f"temp_recreate_{int(time.time())}.png"
+        print("\n🎨 Gerando imagem com IA...")
         cv2.imwrite(temp_file, canvas)
         time.sleep(0.1)
         
-        # Carregar e enviar imagem
-        from PIL import Image
-        img = Image.open(temp_file)
+        print("   1/2 - 🤖 Analisando desenho...")
         
-        # Prompt para criar descrição DETALHADA para geração de imagens
-        prompt = """Analise este desenho feito à mão e crie um PROMPT DETALHADO em inglês para gerar uma imagem realista/artística deste desenho em ferramentas como DALL-E, Midjourney ou Stable Diffusion.
-
-O prompt deve incluir:
-1. Objeto/cena principal com detalhes específicos
-2. Estilo artístico (realistic photo, oil painting, digital art, 3D render, etc)
-3. Iluminação e atmosfera
-4. Texturas e materiais
-5. Cores e paleta
-6. Qualidade (professional, high quality, 4K, detailed, etc)
-7. Perspectiva e composição
-
-Formato: Crie um prompt único e completo, otimizado para geração de imagens.
-Exemplo: "A majestic red dragon with golden scales, realistic 3D render, dramatic lighting, volumetric fog, cinematic composition, highly detailed textures, fantasy art style, 4K, professional quality"
-
-Responda APENAS com o prompt em inglês, sem explicações adicionais."""
-        
-        print("   1/2 - 🤖 GPT-4 Vision analisando seu desenho...")
-        
-        # Converter imagem para base64 para enviar ao GPT-4 Vision
         import base64
         
-        # Reabrir imagem para análise
         with open(temp_file, "rb") as image_file:
             image_data = base64.b64encode(image_file.read()).decode('utf-8')
         
@@ -285,124 +95,44 @@ Responda APENAS com o prompt em inglês, sem explicações adicionais."""
             from openai import OpenAI
         except ImportError:
             import subprocess
-            print("      Instalando openai...")
-            subprocess.check_call([
-                r'.\env310\Scripts\pip.exe', 'install', 'openai'
-            ])
+            subprocess.check_call([r'.\env310\Scripts\pip.exe', 'install', 'openai'])
             from openai import OpenAI
         
-        # Conectar ao OpenAI
         client = OpenAI(api_key=OPENAI_API_KEY)
         
-        # Usar GPT-4 Vision para analisar o desenho
-        vision_prompt = """Analise este desenho feito à mão e descreva EXATAMENTE o que vê em detalhes:
-1. Qual objeto ou forma foi desenhado? (seja MUITO específico)
-2. Quantas formas/elementos existem?
-3. Que cores foram usadas?
-4. É um objeto simples ou uma cena complexa?
-5. Parece ser: objeto 3D, pessoa, animal, paisagem, símbolo?
-
-Responda em formato direto: "É um [objeto] [cor] com [características]"
-Seja preciso e conciso."""
+        vision_prompt = "Descreva este desenho em uma frase: que objeto é, cores usadas e características principais."
 
         try:
-            print("      Enviando desenho para análise...")
             response = client.chat.completions.create(
-                model="gpt-4o",  # ou gpt-4-turbo se tiver acesso
-                messages=[
-                    {
-                        "role": "user",
-                        "content": [
-                            {"type": "text", "text": vision_prompt},
-                            {
-                                "type": "image_url",
-                                "image_url": {
-                                    "url": f"data:image/png;base64,{image_data}",
-                                    "detail": "low"
-                                }
-                            }
-                        ]
-                    }
-                ],
+                model="gpt-4o",
+                messages=[{
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": vision_prompt},
+                        {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{image_data}", "detail": "low"}}
+                    ]
+                }],
                 max_tokens=300
             )
             
-            # Obter descrição do GPT-4 Vision
             description = response.choices[0].message.content.strip()
-            print(f"      ✓ GPT-4 Vision: {description[:80]}...")
+            print(f"      ✓ {description[:60]}...")
             
-            # Criar prompt para DALL-E 3 baseado na análise
-            ai_prompt = (
-                f"Create a professional, clean illustration based on this child's drawing: {description}. "
-                f"Transform the simple sketch into a polished artwork while preserving the original charm and essence. "
-                f"Use natural textures, soft lighting, and refined details. "
-                f"The style should be warm and heartfelt, combining professional illustration techniques with the innocent creativity of the original drawing. "
-                f"Maintain the core shapes and composition but elevate the execution with smooth lines, balanced colors, and subtle depth. "
-                f"Art style: modern digital illustration with natural media textures."
-            )
-            
-            ai_prompt_pt = f"Ilustração profissional baseada no desenho: {description}"
+            ai_prompt = f"Professional illustration of: {description}. Clean, polished artwork with natural textures, soft lighting, modern digital illustration style."
+            ai_prompt_pt = f"Ilustração profissional: {description}"
             
         except Exception as vision_err:
-            print(f"      ⚠ Erro no GPT-4 Vision: {vision_err}")
-            print("      Usando análise automática como fallback...")
+            print(f"      ⚠ Erro: {vision_err}")
             
-            # Fallback: análise simples por cores
-            if len(canvas.shape) == 3:
-                mask = np.any(canvas > 30, axis=2)
-                colored_pixels = canvas[mask]
-                
-                if len(colored_pixels) > 0:
-                    avg_color = colored_pixels.mean(axis=0)
-                    b, g, r = avg_color
-                    
-                    if g > r and g > b:
-                        color_desc = "green"
-                    elif r > g and r > b:
-                        color_desc = "red"
-                    elif b > r and b > g:
-                        color_desc = "blue"
-                    else:
-                        color_desc = "colorful"
-                    
-                    ai_prompt = (
-                        f"Create a professional, clean illustration based on this child's drawing: a {color_desc} sketch. "
-                        f"Transform the simple sketch into a polished artwork while preserving the original charm and essence. "
-                        f"Use natural textures, soft lighting, and refined details. Modern digital illustration with natural media textures."
-                    )
-                else:
-                    ai_prompt = "Create a professional, clean illustration based on a child's sketch. Transform it into polished artwork with natural textures, soft lighting. Modern digital illustration style."
-            else:
-                ai_prompt = "Create a professional, clean illustration from a hand-drawn sketch. Polished artwork with natural textures and soft lighting. Modern digital illustration style."
-            
-            ai_prompt_pt = "Ilustração profissional baseada em desenho infantil"
+            ai_prompt = "Professional illustration from hand-drawn sketch. Polished artwork with natural textures, soft lighting, modern digital style."
+            ai_prompt_pt = "Ilustração profissional baseada em desenho"
         
-        print(f"   ✓ Prompt criado para DALL-E 3!")
+        print("\n   2/2 - 🎨 Gerando com DALL-E 3 (10-30s)...")
         
-        print("\n   2/2 - 🎨 Gerando imagem com IA...")
-        
-        # Gerar imagem se API estiver configurada
         generated_image = None
-        if image_gen_available:
+        if ai_available:
             try:
-                print("      Instalando biblioteca openai se necessário...")
-                try:
-                    from openai import OpenAI
-                except ImportError:
-                    import subprocess
-                    print("      Instalando openai...")
-                    subprocess.check_call([
-                        r'.\env310\Scripts\pip.exe', 'install', 'openai'
-                    ])
-                    from openai import OpenAI
                 
-                print("      Conectando ao OpenAI (DALL-E 3)...")
-                client = OpenAI(api_key=OPENAI_API_KEY)
-                
-                print("      Gerando imagem com DALL-E 3 (aguarde 10-30s)...")
-                print(f"      Prompt: {ai_prompt[:80]}...")
-                
-                # Gerar imagem com DALL-E 3
                 response = client.images.generate(
                     model="dall-e-3",
                     prompt=ai_prompt,
@@ -411,137 +141,65 @@ Seja preciso e conciso."""
                     n=1
                 )
                 
-                image_url = response.data[0].url
-                print(f"      ✓ Imagem gerada! Baixando...")
-                
-                # Baixar imagem
-                img_response = requests.get(image_url, timeout=30)
+                img_response = requests.get(response.data[0].url, timeout=30)
                 if img_response.status_code == 200:
-                    # Salvar imagem gerada
                     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                    output_file = f"ia_gerada_{timestamp}.png"
-                    
                     generated_image = Image.open(io.BytesIO(img_response.content))
-                    generated_image.save(output_file)
+                    generated_image.save(f"ia_gerada_{timestamp}.png")
                     
-                    # Converter para OpenCV
-                    img_array = np.array(generated_image)
-                    img_cv = cv2.cvtColor(img_array, cv2.COLOR_RGB2BGR)
-                    
-                    # Redimensionar para o tamanho do canvas
+                    img_cv = cv2.cvtColor(np.array(generated_image), cv2.COLOR_RGB2BGR)
                     h, w = canvas.shape[:2]
                     img_cv_resized = cv2.resize(img_cv, (w, h))
                     
-                    print(f"      ✓ Imagem gerada com sucesso!")
-                    
-                    # Criar comparação lado a lado
                     comparison = np.zeros((h, w * 2, 3), dtype=np.uint8)
                     comparison[:, :w] = canvas if len(canvas.shape) == 3 else cv2.cvtColor(canvas, cv2.COLOR_GRAY2BGR)
                     comparison[:, w:] = img_cv_resized
                     
-                    # Adicionar labels
-                    cv2.putText(comparison, 'SEU DESENHO', (20, 40), 
-                               cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 2)
-                    cv2.putText(comparison, 'IA RECRIADA', (w + 20, 40), 
-                               cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 0), 2)
+                    cv2.putText(comparison, 'SEU DESENHO', (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 2)
+                    cv2.putText(comparison, 'IA RECRIADA', (w + 20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 0), 2)
+                    cv2.imwrite(f"comparacao_{timestamp}.png", comparison)
                     
-                    # Salvar comparação em arquivo
-                    comparison_file = f"comparacao_{timestamp}.png"
-                    cv2.imwrite(comparison_file, comparison)
-                    print(f"      ✓ Comparação salva: {comparison_file}")
-                    
+                    print(f"      ✓ Sucesso!")
                 else:
-                    print(f"      ❌ Erro ao baixar imagem")
                     generated_image = None
                     
             except Exception as e:
-                print(f"      ❌ Erro ao gerar imagem: {e}")
-                print(f"      💡 Tipo de erro: {type(e).__name__}")
-                
                 error_msg = str(e).lower()
-                if 'unauthorized' in error_msg or '401' in error_msg or 'invalid' in error_msg:
-                    print("      💡 API Key inválida! Verifique OPENAI_API_KEY no .env")
-                    print("      🔗 Obtenha sua chave em: https://platform.openai.com/api-keys")
+                if 'unauthorized' in error_msg or '401' in error_msg:
+                    print("      ❌ API Key inválida - Verifique .env")
                 elif 'quota' in error_msg or 'billing' in error_msg:
-                    print("      💡 Sem créditos na conta OpenAI")
-                    print("      💳 Adicione créditos em: https://platform.openai.com/account/billing")
-                elif 'timeout' in error_msg:
-                    print("      💡 Timeout - Tente novamente")
-                
+                    print("      ❌ Sem créditos OpenAI")
+                else:
+                    print(f"      ❌ Erro: {e}")
                 generated_image = None
-        else:
-            print("      ⚠ OPENAI_API_KEY não configurada!")
-            print("      Configure no arquivo .env para gerar imagens automaticamente")
-            print("      🔗 Obtenha chave em: https://platform.openai.com/api-keys")
         
-        # Salvar prompt em arquivo
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         prompt_file = f"prompt_ia_{timestamp}.txt"
         
         with open(prompt_file, 'w', encoding='utf-8') as f:
-            f.write("=" * 80 + "\n")
-            f.write("PROMPT PARA GERAÇÃO DE IMAGEM COM IA\n")
-            f.write("=" * 80 + "\n\n")
-            f.write("-" * 80 + "\n")
-            f.write("PROMPT EM INGLÊS (use em DALL-E, Midjourney, Stable Diffusion):\n")
-            f.write("-" * 80 + "\n")
-            f.write(ai_prompt + "\n\n")
-            f.write("-" * 80 + "\n")
-            f.write("PROMPT EM PORTUGUÊS:\n")
-            f.write("-" * 80 + "\n")
-            f.write(ai_prompt_pt + "\n\n")
+            f.write(f"PROMPT IA\n{'='*60}\n\n{ai_prompt}\n\nPT: {ai_prompt_pt}\n")
             if generated_image:
-                f.write("-" * 80 + "\n")
-                f.write(f"IMAGEM GERADA: ia_gerada_{timestamp}.png\n")
-                f.write("-" * 80 + "\n\n")
+                f.write(f"\nImagem: ia_gerada_{timestamp}.png\n")
         
-        print("\n" + "="*80)
-        print("✨ IMAGEM GERADA COM IA!")
-        print("="*80)
-        print("\n📝 PROMPT USADO:")
-        print("-" * 80)
-        print(ai_prompt)
-        print("-" * 80)
+        print("\n" + "="*60)
         if generated_image:
-            print(f"\n💾 Imagem IA: ia_gerada_{timestamp}.png")
-            print(f"📊 Comparação: comparacao_{timestamp}.png")
-            print(f"📝 Prompt: {prompt_file}")
+            print(f"✨ Sucesso! Arquivos: ia_gerada_{timestamp}.png | comparacao_{timestamp}.png")
         else:
-            if not image_gen_available:
-                print("\n⚠ API Hugging Face não configurada!")
-                print("📝 Configure HUGGINGFACE_API_KEY no arquivo .env")
-                print("🔗 Obtenha grátis em: https://huggingface.co/settings/tokens")
-            print(f"\n📝 Prompt salvo em: {prompt_file}")
-            print("\n🎨 Você pode usar o prompt em:")
-            print("  1. Bing Image Creator: https://www.bing.com/create (GRATUITO!)")
-            print("  2. DALL-E 3: https://chat.openai.com/")
-            print("  3. Leonardo.AI: https://leonardo.ai/")
-        print("="*80 + "\n")
-        
-        # Limpar arquivo temporário
-        time.sleep(0.2)
-        try:
-            if os.path.exists(temp_file):
-                os.remove(temp_file)
-        except:
-            pass
+            print(f"📝 Prompt salvo: {prompt_file}")
+        print("="*60 + "\n")
         
         return ai_prompt
         
     except Exception as e:
-        print(f"❌ Erro ao recrear: {e}")
-        print("💡 A funcionalidade básica de melhorias ainda está disponível")
-        
-        # Tentar limpar arquivo temporário
+        print(f"❌ Erro: {e}")
+        return None
+    finally:
         try:
-            if temp_file and os.path.exists(temp_file):
-                import time
-                time.sleep(0.2)
+            time.sleep(0.2)
+            if os.path.exists(temp_file):
                 os.remove(temp_file)
         except:
             pass
-        
-        return None
 
 while True:
     try:
@@ -563,9 +221,7 @@ while True:
         # Processar detecção de mãos
         results = hands.process(rgb_frame)
         
-        # Status padrão
-        status_text = "MAO NAO DETECTADA"
-        status_color = (0, 0, 255)
+        status_text, status_color = "MAO NAO DETECTADA", (0, 0, 255)
         
         if results.multi_hand_landmarks:
             for hand_landmarks in results.multi_hand_landmarks:
@@ -662,26 +318,20 @@ while True:
             # Limpar buffer quando mão não detectada
             position_buffer.clear()
         
-        # Mostrar status na tela
-        cv2.putText(frame, status_text, (10, 50), 
-                   cv2.FONT_HERSHEY_SIMPLEX, 1.2, status_color, 3)
+        cv2.putText(frame, status_text, (10, 50), cv2.FONT_HERSHEY_SIMPLEX, 1.2, status_color, 3)
         
         # Combinar frame com canvas
         frame_with_drawing = cv2.addWeighted(frame, 0.65, canvas, 0.35, 0)
         
-        # Painel de informações
         info_y = h - 100
         cv2.rectangle(frame_with_drawing, (5, info_y - 5), (w - 5, h - 5), (50, 50, 50), -1)
         cv2.rectangle(frame_with_drawing, (5, info_y - 5), (w - 5, h - 5), (200, 200, 200), 2)
         
-        ai_status = " IA: Ativa" if ai_available else "IA: Desabilitada"
-        cv2.putText(frame_with_drawing, f'Cor: {color_name} | Espessura: {brush_thickness}px | {ai_status}', 
+        ai_status = "ON" if ai_available else "OFF"
+        cv2.putText(frame_with_drawing, f'{color_name} | {brush_thickness}px | IA:{ai_status}', 
                    (15, info_y + 20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
-        ia_gen_status = "ATIVA" if image_gen_available else "OFF"
-        cv2.putText(frame_with_drawing, f'Teclado: C=Limpar | S=Salvar | R=GERAR IA ({ia_gen_status})', 
+        cv2.putText(frame_with_drawing, 'C=Limpar | S=Salvar | R=Gerar IA | 1-6=Cores | +/-=Espessura', 
                    (15, info_y + 50), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
-        cv2.putText(frame_with_drawing, 'Gestos: 1 Dedo=Desenha | 2 Dedos=Navega | Cores: 1-6 | +/- Espessura', 
-                   (15, info_y + 75), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (200, 200, 200), 1)
         
         # Mostrar janelas
         cv2.imshow('Desenho com MediaPipe', frame_with_drawing)
@@ -697,63 +347,31 @@ while True:
             print("✓ Canvas limpo!")
         elif key == ord('s') or key == ord('S'):
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            filename = f"desenho_{timestamp}.png"
-            save_canvas(canvas, filename)
-        elif key == ord('i') or key == ord('I'):
-            if not llm_processing:
-                llm_processing = True
-                interpret_drawing(canvas)
-                llm_processing = False
-        elif key == ord('m') or key == ord('M'):
-            if not llm_processing:
-                llm_processing = True
-                improve_drawing(canvas)
-                llm_processing = False
+            save_canvas(canvas, f"desenho_{timestamp}.png")
         elif key == ord('r') or key == ord('R'):
             if not llm_processing:
                 llm_processing = True
                 recreate_drawing(canvas)
                 llm_processing = False
-        elif key == ord('1'):
-            current_color = colors['1']
-            color_name = "Azul"
+        elif key in [ord('1'), ord('2'), ord('3'), ord('4'), ord('5'), ord('6')]:
+            color_map = {'1': 'Azul', '2': 'Verde', '3': 'Vermelho', '4': 'Amarelo', '5': 'Branco', '6': 'Rosa'}
+            current_color = colors[chr(key)]
+            color_name = color_map[chr(key)]
             print(f"✓ Cor: {color_name}")
-        elif key == ord('2'):
-            current_color = colors['2']
-            color_name = "Verde"
-            print(f"✓ Cor: {color_name}")
-        elif key == ord('3'):
-            current_color = colors['3']
-            color_name = "Vermelho"
-            print(f"✓ Cor: {color_name}")
-        elif key == ord('4'):
-            current_color = colors['4']
-            color_name = "Amarelo"
-            print(f"✓ Cor: {color_name}")
-        elif key == ord('5'):
-            current_color = colors['5']
-            color_name = "Branco"
-            print(f"✓ Cor: {color_name}")
-        elif key == ord('6'):
-            current_color = colors['6']
-            color_name = "Rosa"
-            print(f"✓ Cor: {color_name}")
-        elif key == ord('+') or key == ord('='):
+        elif key in [ord('+'), ord('=')]:
             brush_thickness = min(brush_thickness + 2, 30)
-            print(f"✓ Espessura: {brush_thickness}px")
+            print(f"✓ {brush_thickness}px")
         elif key == ord('-'):
             brush_thickness = max(brush_thickness - 2, 2)
-            print(f"✓ Espessura: {brush_thickness}px")
+            print(f"✓ {brush_thickness}px")
     
     except KeyboardInterrupt:
-        print("\n⚠ Programa interrompido pelo usuário")
         break
     except Exception as e:
-        print(f"⚠ Erro no loop principal: {e}")
+        print(f"⚠ Erro: {e}")
         continue
 
-# Liberar recursos
-print("\n✓ Encerrando aplicação...")
+print("\n✓ Encerrando...")
 cap.release()
 cv2.destroyAllWindows()
 hands.close()    
