@@ -33,3 +33,7 @@ desktop.ini
 
 # Arquivos do sistema
 .DS_Store
+
+
+# Limpeza
+cleanup.py
