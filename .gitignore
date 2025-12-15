@@ -1,0 +1,35 @@
+# Arquivos Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Ambientes virtuais
+env/
+env310/
+venv/
+env310/
+ENV/
+
+# Chaves e credenciais
+.env
+*.key
+secrets.py
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Desenhos temporários
+temp_drawing.png
+desenho_*.png
+
+# Arquivos do Windows
+Thumbs.db
+desktop.ini
+
+# Arquivos do sistema
+.DS_Store
